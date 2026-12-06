@@ -266,6 +266,7 @@ test('the daily allowance falls in steps as an account consumes it over its life
     inviteMinAccountAgeHours: 24,
     signupCreditMicro: 10_000_000,
     noAllowanceAccounts: new Set<string>(),
+    allowedAccounts: new Set<string>(),
   }
   // Below the first threshold the full allowance applies.
   assert.equal(dailyAllowanceMicro(settings, 0), 10_000_000)

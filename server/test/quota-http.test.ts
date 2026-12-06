@@ -270,3 +270,42 @@ test('a search request is not refused for lacking a session id', async () => {
 
 
 
+
+test('with an allow list, only those accounts may use the gateway', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'mareo-allowlist-'))
+  const local = openDatabase(path.join(directory, 'gateway.db'))
+  const gateway = createGatewayServer({ db: local, upstreamBaseUrl: 'http://127.0.0.1:1', apiKey: 'unused', dailyLimit: 0 })
+  const url = await listen(gateway)
+
+  const owner = createTokenAccount(local, '允许的账号')
+  const other = createTokenAccount(local, '其他账号')
+  const ownerSecret = 'allowlist-owner-token'
+  const otherSecret = 'allowlist-other-token'
+  storeToken(local, { userId: owner, label: 'owner', tokenHash: hashToken(ownerSecret) })
+  storeToken(local, { userId: other, label: 'other', tokenHash: hashToken(otherSecret) })
+
+  const chat = (secret: string): Promise<Response> =>
+    fetch(`${url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'deepseek-flash', messages: [{ role: 'user', content: 'hi' }] }),
+    })
+
+  try {
+    // Empty list: everyone authenticated gets through to the proxy.
+    assert.notEqual((await chat(otherSecret)).status, 403)
+
+    writeSetting(local, 'quota.allowedAccounts', owner)
+
+    const refused = await chat(otherSecret)
+    assert.equal(refused.status, 403)
+    assert.equal(((await refused.json()) as { error?: string }).error, 'service-paused')
+
+    // The listed account is not refused for this reason.
+    assert.notEqual((await chat(ownerSecret)).status, 403)
+  } finally {
+    await new Promise<void>((resolve) => gateway.close(() => resolve()))
+    local.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

@@ -23,6 +23,8 @@ export interface Settings {
   signupCreditMicro: number
   /** Accounts that get no daily allowance at all — the wallet is their only source. */
   noAllowanceAccounts: Set<string>
+  /** When non-empty, only these accounts may use the gateway at all. */
+  allowedAccounts: Set<string>
   /** Quota credited by one completed task. */
   rewardAmountMicro: number
   /** Ceiling on reward credits per Beijing day. */
@@ -74,6 +76,7 @@ const SETTING_DEFAULTS: Record<string, string> = {
   // most of a month's free allowance. The rest are well-known services.
   'signup.creditMicro': '10000000',
   'quota.noAllowanceAccounts': '',
+  'quota.allowedAccounts': '',
   'invite.rewardMicro': '5000000',
   'invite.maxPerInviter': '3',
   'invite.minAccountAgeHours': '24',
@@ -175,6 +178,12 @@ export function readSettings(db: GatewayDatabase): Settings {
     quotaMode: mode === 'shadow' || mode === 'enforce' ? mode : 'off',
     dailyFreeMicro: wholeNumber(value('quota.dailyFreeMicro'), 2_000_000),
     signupCreditMicro: wholeNumber(value('signup.creditMicro'), 10_000_000),
+    allowedAccounts: new Set(
+      (value('quota.allowedAccounts') ?? '')
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== ''),
+    ),
     noAllowanceAccounts: new Set(
       (value('quota.noAllowanceAccounts') ?? '')
         .split(',')
@@ -251,7 +260,7 @@ function validateSetting(key: string, raw: string): string {
       if (!known.includes(model)) throw new Error(`未知模型 ${model}；可用：${known.join(', ')}`)
       if (positiveRate(rate, -1) <= 0) throw new Error(`${entry} 的倍率需要大于 0`)
     }
-  } else if (key === 'quota.noAllowanceAccounts') {
+  } else if (key === 'quota.noAllowanceAccounts' || key === 'quota.allowedAccounts') {
     // A comma-separated list of account ids. Empty is the normal state and means
     // nobody is excluded.
     const entries = value.split(',').map((entry) => entry.trim())

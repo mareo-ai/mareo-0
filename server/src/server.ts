@@ -265,6 +265,15 @@ async function handleRequest(
     return
   }
 
+  // A closed gate. When the allow list is non-empty, only those accounts may use the
+  // gateway at all: no model calls, no quota, no invites. `/health` stays open so the
+  // uptime check keeps working, and `/auth` stays open so the owner can still sign in.
+  const allowed = readSettings(options.db).allowedAccounts
+  if (allowed.size > 0 && !allowed.has(owner.userId)) {
+    sendJson(response, 403, { error: 'service-paused', message: 'Mareo 暂时停止对外服务。' })
+    return
+  }
+
   const usedToday = countRequestsSince(options.db, owner.userId, startOfDay())
   if (options.dailyWarnLimit !== undefined && options.dailyWarnLimit > 0 && usedToday === options.dailyWarnLimit) {
     // Exactly on the crossing, so this warns once per account per day instead of
